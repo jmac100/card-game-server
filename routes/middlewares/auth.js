@@ -1,39 +1,34 @@
 import jwt from 'jsonwebtoken';
-import User from '../auth/model.js';
+import { User, toPublicUser } from '../auth/model.js';
 
-export const auth = async (req, res, next) => {
-   const authToken = req.cookies && req.cookies[process.env.TOKEN_NAME];
-
-   if (!authToken)
-      return res.status(200).json({
-         auth: false
-      });
+/** Resolves the logged-in user from the session cookie, or null. */
+const resolveUser = req => {
+   const { secret, tokenName } = req.app.locals.config;
+   const token = req.cookies?.[tokenName];
+   if (!token) return null;
 
    try {
-      const decodedToken = jwt.verify(authToken, process.env.SECRET);
-      if (!decodedToken)
-         return res.status(401).json({
-            auth: false,
-            msg: 'You must be logged in to perform this action'
-         });
+      const { id } = jwt.verify(token, secret);
+      return toPublicUser(User.findById(id)) ?? null;
+   } catch {
+      return null;
+   }
+};
 
-      const user_id = decodedToken.id;
-      const user = await User.findById(user_id).select('-password');
-      if (!user) {
-         return res.status(401).json({
-            auth: false,
-            msg: 'You must be logged in to perform this action'
-         });
-      }
-
-      req.user = user;
-
-      next();
-   } catch (error) {
+export const auth = (req, res, next) => {
+   const user = resolveUser(req);
+   if (!user) {
       return res.status(401).json({
-         success: false,
          auth: false,
-         msg: 'Invalid token'
+         msg: 'You must be logged in to perform this action'
       });
    }
+   req.user = user;
+   next();
+};
+
+/** Like `auth`, but lets anonymous requests through with req.user = null. */
+export const optionalAuth = (req, res, next) => {
+   req.user = resolveUser(req);
+   next();
 };

@@ -1,63 +1,35 @@
-import * as dotenv from 'dotenv';
-dotenv.config();
+// Standalone entry point: runs the API (and optionally the built client) without Electron.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from './app.js';
 
-import express from 'express';
-import cors from 'cors';
-import morgan from 'morgan';
-import helmet from 'helmet';
-import hpp from 'hpp';
-import mongoose from 'mongoose';
-import mongoSanitize from 'express-mongo-sanitize';
-import cookieParser from 'cookie-parser';
-import { notFound, errorHandler } from './middlewares/index.js';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const envFile = path.join(here, '.env');
+if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
-const app = express();
+const env = process.env;
+const isProduction = env.NODE_ENV === 'production';
 
-app.use(
-   cors({
-      origin: process.env.ALLOWED_ORIGINS,
-      credentials: true
-   })
-);
-
-app.use(morgan('dev'));
-app.use(express.json());
-app.use(
-   cookieParser({
-      overWrite: true
-   })
-);
-
-app.use(mongoSanitize());
-app.use(helmet());
-app.use(hpp());
-
-app.get('/', (req, res) => {
-   res.json({
-      message: 'Card Game API 🃏'
-   });
+const { url, close } = await startServer({
+   port: Number(env.PORT ?? 5000),
+   host: env.HOST ?? '127.0.0.1',
+   dbPath: path.resolve(here, env.DB_PATH ?? 'data/cardgames.db'),
+   staticDir: env.STATIC_DIR ? path.resolve(here, env.STATIC_DIR) : undefined,
+   allowedOrigins: env.ALLOWED_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean),
+   secret: env.SECRET,
+   tokenName: env.TOKEN_NAME,
+   apiKey: env.API_KEY,
+   secureCookies: isProduction,
+   exposeErrors: !isProduction,
+   logRequests: true
 });
 
-//routes
-import authRouter from './routes/auth/index.js';
-import gameRouter from './routes/games/index.js';
-import savedGameRouter from './routes/savedGames/index.js';
-import statsRouter from './routes/stats/index.js';
+console.info(`server listening on ${url}`);
 
-app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/games', gameRouter);
-app.use('/api/v1/saved', savedGameRouter);
-app.use('/api/v1/stats', statsRouter);
-
-app.use(notFound);
-app.use(errorHandler);
-
-const PORT = process.env.PORT || 5000;
-
-mongoose
-   .connect(process.env.MONGO_URI)
-   .then(() => {
-      console.info('connected to mongo database');
-      app.listen(PORT, () => console.info(`server listening on port ${PORT}`));
-   })
-   .catch(err => console.error(err));
+const shutdown = async () => {
+   await close();
+   process.exit(0);
+};
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);

@@ -1,15 +1,24 @@
-import mongoose from 'mongoose'
+import { getDb } from '../../db/index.js';
 
-const Schema = mongoose.Schema
+export const toGame = row =>
+   row && {
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+   };
 
-const gameSchema = new Schema(
-   {
-      name: {
-         type: String,
-         required: [true, 'Name is required']
-      }
+export const Game = {
+   list() {
+      return getDb().prepare('SELECT * FROM games ORDER BY id').all().map(toGame);
    },
-   { timestamps: true }
-)
 
-export default mongoose.model('Game', gameSchema)
+   findById(id) {
+      return toGame(getDb().prepare('SELECT * FROM games WHERE id = ?').get(id)) ?? null;
+   },
+
+   create(name) {
+      const { lastInsertRowid } = getDb().prepare('INSERT INTO games (name) VALUES (?)').run(name);
+      return Game.findById(lastInsertRowid);
+   }
+};

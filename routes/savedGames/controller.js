@@ -1,74 +1,50 @@
-import SavedGame from './model.js'
+import { SavedGame } from './model.js';
+import { Game } from '../games/model.js';
+
+const parseId = value => {
+   const id = Number(value);
+   return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+const notFound = (res, id) => res.status(404).json({ success: false, msg: `Game not found with id of ${id}` });
 
 export const savedGameController = {
-   save: async (req, res, next) => {
-      try {
-         const savedGame = new SavedGame(req.body)
-         await savedGame.save()
-         return res.status(201).json({
-            success: true,
-            savedGame
-         })
-      } catch (error) {
-         next(error)
+   save: (req, res) => {
+      const { game, playerCards, computerCards, bank, bet } = req.body ?? {};
+      const gameId = parseId(game);
+      if (!gameId || !Game.findById(gameId)) {
+         return res.status(400).json({ success: false, msg: 'Game is required' });
       }
+
+      // The owner is always the logged-in user, never a value from the request body.
+      const savedGame = SavedGame.create(req.user.id, { gameId, playerCards, computerCards, bank, bet });
+      res.status(201).json({ success: true, savedGame });
    },
-   update: async (req, res, next) => {
-      try {
-         const { id } = req.params
-         const game = req.body
 
-         const existingGame = await SavedGame.findById(id)
-         if (!existingGame) {
-            return res.status(404).json({ success: false, msg: `Game not found with id of ${id}` })
-         }
+   update: (req, res) => {
+      const id = parseId(req.params.id);
+      const savedGame = id && SavedGame.updateForUser(id, req.user.id, req.body ?? {});
+      if (!savedGame) return notFound(res, req.params.id);
 
-         existingGame.playerCards = game.playerCards
-         existingGame.computerCards = game.computerCards
-         existingGame.bank = game.bank
-         existingGame.bet = game.bet
-
-         await existingGame.save()
-
-         res.status(200).json({ success: true, data: existingGame })
-      } catch (error) {
-         next(error)
-      }
+      res.status(200).json({ success: true, savedGame });
    },
-   list: async (req, res, next) => {
-      try {
-         const savedGames = await SavedGame.find({ user: req.user._id }).populate('game').populate('user')
 
-         return res.status(200).json({
-            success: true,
-            savedGames
-         })
-      } catch (error) {
-         next(error)
-      }
+   list: (req, res) => {
+      res.status(200).json({ success: true, savedGames: SavedGame.listForUser(req.user.id) });
    },
-   load: async (req, res, next) => {
-      try {
-         const { id } = req.params
-         const savedGame = await SavedGame.findById(id)
 
-         return res.status(200).json({
-            success: true,
-            savedGame
-         })
-      } catch (error) {
-         next(error)
-      }
+   load: (req, res) => {
+      const id = parseId(req.params.id);
+      const savedGame = id && SavedGame.findForUser(id, req.user.id);
+      if (!savedGame) return notFound(res, req.params.id);
+
+      res.status(200).json({ success: true, savedGame });
    },
-   delete: async (req, res, next) => {
-      try {
-         const { id } = req.params
-         await SavedGame.deleteOne({ _id: id })
-         res.status(200).json({
-            success: true
-         })
-      } catch (error) {
-         next(error)
-      }
+
+   delete: (req, res) => {
+      const id = parseId(req.params.id);
+      if (!id || !SavedGame.deleteForUser(id, req.user.id)) return notFound(res, req.params.id);
+
+      res.status(200).json({ success: true });
    }
-}
+};
