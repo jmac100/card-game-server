@@ -1,7 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 export const DEFAULT_GAMES = ['War', 'Blackjack', 'Poker', 'Cribbage'];
 
@@ -125,16 +124,6 @@ export function setSetting(key, value) {
    getDb()
       .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(key, String(value));
-}
-
-/** Returns a per-database random secret, creating it on first use. */
-export function getOrCreateSecret(key) {
-   let value = getSetting(key);
-   if (!value) {
-      value = crypto.randomBytes(48).toString('hex');
-      setSetting(key, value);
-   }
-   return value;
 }
 
 export const now = () => new Date().toISOString();

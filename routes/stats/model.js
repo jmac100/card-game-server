@@ -23,6 +23,13 @@ export const Stat = {
       return getDb().prepare(`${SELECT_WITH_GAME} WHERE st.user_id = ? ORDER BY g.id`).all(userId).map(toStat);
    },
 
+   resetForUser(userId, gameId = null) {
+      const db = getDb();
+      return gameId === null
+         ? db.prepare('DELETE FROM stats WHERE user_id = ?').run(userId).changes
+         : db.prepare('DELETE FROM stats WHERE user_id = ? AND game_id = ?').run(userId, gameId).changes;
+   },
+
    /** Adds one played game (and optionally one win) to the user's running totals. */
    record(userId, gameId, { win, descriptor = 'Games' }) {
       const won = win ? 1 : 0;

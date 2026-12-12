@@ -4,10 +4,9 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
-import { openDatabase, closeDatabase, getOrCreateSecret } from './db/index.js';
+import { openDatabase, closeDatabase } from './db/index.js';
 import { notFound, errorHandler } from './middlewares/index.js';
-import authRouter from './routes/auth/index.js';
+import profileRouter, { withProfile } from './routes/profile/index.js';
 import gameRouter from './routes/games/index.js';
 import savedGameRouter from './routes/savedGames/index.js';
 import statsRouter from './routes/stats/index.js';
@@ -20,31 +19,23 @@ const CARDS_API_ORIGIN = 'https://deckofcardsapi.com';
  * @param {object} options
  * @param {string}   options.dbPath          SQLite file (or ':memory:').
  * @param {string}   [options.staticDir]     Built client to serve from the same origin (Electron / production).
- * @param {string[]} [options.allowedOrigins] Cross-origin callers allowed to send cookies (standalone dev only).
- * @param {string}   [options.secret]        JWT secret. Generated and stored in the DB when omitted.
- * @param {string}   [options.tokenName]     Session cookie name.
- * @param {string}   [options.apiKey]        When set, /auth/register requires this value in the auth-token header.
- * @param {boolean}  [options.secureCookies] Mark the session cookie Secure (requires HTTPS).
+ * @param {string[]} [options.allowedOrigins] Cross-origin callers allowed to use the API (standalone dev only).
  * @param {boolean}  [options.exposeErrors]  Include error messages/stacks in 500 responses.
  * @param {boolean}  [options.logRequests]
  */
 export function createApp(options) {
    openDatabase(options.dbPath);
 
-   const config = {
-      secret: options.secret || getOrCreateSecret('jwt_secret'),
-      tokenName: options.tokenName || 'cardgames_session',
-      apiKey: options.apiKey || null,
-      secureCookies: Boolean(options.secureCookies),
-      exposeErrors: Boolean(options.exposeErrors)
-   };
+   // Single-player desktop app: there is no login. Every request acts as the one local profile,
+   // so the API must only ever listen on the loopback interface.
+   const config = { exposeErrors: Boolean(options.exposeErrors) };
 
    const app = express();
    app.locals.config = config;
    app.disable('x-powered-by');
 
    if (options.allowedOrigins?.length) {
-      app.use(cors({ origin: options.allowedOrigins, credentials: true }));
+      app.use(cors({ origin: options.allowedOrigins }));
    }
    if (options.logRequests) app.use(morgan('dev'));
 
@@ -67,11 +58,11 @@ export function createApp(options) {
       })
    );
    app.use(express.json({ limit: '1mb' }));
-   app.use(cookieParser());
 
    const api = express.Router();
    api.get('/', (req, res) => res.json({ message: 'Card Game API 🃏' }));
-   api.use('/auth', authRouter);
+   api.use(withProfile);
+   api.use('/profile', profileRouter);
    api.use('/games', gameRouter);
    api.use('/saved', savedGameRouter);
    api.use('/stats', statsRouter);
@@ -97,7 +88,12 @@ export function createApp(options) {
  * Creates the app and starts listening. Resolves once the port is bound.
  * Pass port 0 to let the OS pick a free port.
  */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+
 export function startServer({ port = 5000, host = '127.0.0.1', ...options }) {
+   if (!LOOPBACK_HOSTS.has(host)) {
+      throw new Error(`Refusing to listen on ${host}: the API has no login, so it only listens on this computer.`);
+   }
    const app = createApp(options);
 
    return new Promise((resolve, reject) => {

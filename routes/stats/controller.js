@@ -19,5 +19,15 @@ export const statController = {
 
    list: (req, res) => {
       res.status(200).json({ success: true, stats: Stat.listForUser(req.user.id) });
+   },
+
+   /** Clears all statistics, or just one game's when :gameId is given. */
+   reset: (req, res) => {
+      const gameId = req.params.gameId === undefined ? null : Number(req.params.gameId);
+      if (gameId !== null && !Game.findById(gameId)) {
+         return res.status(404).json({ success: false, msg: 'Game not found' });
+      }
+      const removed = Stat.resetForUser(req.user.id, gameId);
+      res.status(200).json({ success: true, removed });
    }
 };

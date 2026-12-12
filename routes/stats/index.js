@@ -1,10 +1,11 @@
-import express from 'express'
-import { statController } from './controller.js'
-import { auth } from '../middlewares/auth.js'
+import express from 'express';
+import { statController } from './controller.js';
 
-const router = express.Router()
+const router = express.Router();
 
-router.get('/', auth, statController.list)
-router.post('/', auth, statController.save)
+router.get('/', statController.list);
+router.post('/', statController.save);
+router.delete('/', statController.reset);
+router.delete('/:gameId', statController.reset);
 
-export default router
+export default router;
