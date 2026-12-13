@@ -55,7 +55,7 @@ test('games are seeded and read-only', async () => {
    const { status, body } = await call('GET', '/games');
    assert.equal(status, 200);
    games = Object.fromEntries(body.games.map(g => [g.name, g.id]));
-   assert.deepEqual(Object.keys(games), ['War', 'Blackjack', 'Poker', 'Cribbage']);
+   assert.deepEqual(Object.keys(games), ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire']);
    assert.equal((await call('POST', '/games', { name: 'Hearts' })).status, 404);
 });
 
@@ -74,15 +74,42 @@ test('stats accumulate per game', async () => {
    assert.equal((await call('POST', '/stats', { gameId: 12345, win: true })).status, 400);
 });
 
+test('a win can set a best score and a fastest time; losses and worse games leave them alone', async () => {
+   const post = async body => (await call('POST', '/stats', { gameId: games.Solitaire, ...body })).body;
+
+   let res = await post({ win: false, score: 9999, seconds: 5 });
+   assert.equal(res.stat.bestScore, null, 'a loss never sets a best');
+   assert.equal(res.stat.bestTime, null);
+   assert.deepEqual(res.records, { score: false, time: false });
+
+   res = await post({ win: true, score: 4000, seconds: 300 });
+   assert.deepEqual([res.stat.bestScore, res.stat.bestTime], [4000, 300]);
+   assert.deepEqual(res.records, { score: true, time: true });
+
+   res = await post({ win: true, score: 5000, seconds: 400 }); // better score, slower
+   assert.deepEqual([res.stat.bestScore, res.stat.bestTime], [5000, 300]);
+   assert.deepEqual(res.records, { score: true, time: false });
+
+   res = await post({ win: true, score: 100, seconds: 120 }); // worse score, faster
+   assert.deepEqual([res.stat.bestScore, res.stat.bestTime], [5000, 120]);
+   assert.deepEqual(res.records, { score: false, time: true });
+
+   res = await post({ win: true }); // a win without a score (other games) keeps the bests
+   assert.deepEqual([res.stat.bestScore, res.stat.bestTime], [5000, 120]);
+
+   res = await post({ win: true, score: -5, seconds: 'fast' }); // junk is ignored
+   assert.deepEqual([res.stat.bestScore, res.stat.bestTime, res.stat.totalWon, res.stat.totalPlayed], [5000, 120, 5, 6]);
+});
+
 test('stats can be reset for one game or all games', async () => {
    assert.equal((await call('DELETE', '/stats/12345')).status, 404);
 
    const one = await call('DELETE', `/stats/${games.Poker}`);
    assert.equal(one.body.removed, 1);
-   assert.deepEqual((await call('GET', '/stats')).body.stats.map(s => s.game.name), ['War']);
+   assert.deepEqual((await call('GET', '/stats')).body.stats.map(s => s.game.name), ['War', 'Solitaire']);
 
    const all = await call('DELETE', '/stats');
-   assert.equal(all.body.removed, 1);
+   assert.equal(all.body.removed, 2);
    assert.equal((await call('GET', '/stats')).body.stats.length, 0);
 });
 

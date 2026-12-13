@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const DEFAULT_GAMES = ['War', 'Blackjack', 'Poker', 'Cribbage'];
+export const DEFAULT_GAMES = ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire'];
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
@@ -55,6 +55,11 @@ const MIGRATIONS = [
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
    );
+   `,
+   // 2: personal bests for games that keep a score and a clock (Solitaire). NULL until the first win.
+   `
+   ALTER TABLE stats ADD COLUMN best_score INTEGER;
+   ALTER TABLE stats ADD COLUMN best_time  INTEGER; -- seconds
    `
 ];
 

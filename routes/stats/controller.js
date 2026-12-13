@@ -3,18 +3,23 @@ import { Game } from '../games/model.js';
 
 const DESCRIPTORS = new Set(['Games', 'Hands']);
 
+/** A whole number of at least `min`, or null. */
+const wholeNumber = (value, min) => (Number.isInteger(value) && value >= min ? value : null);
+
 export const statController = {
    save: (req, res) => {
-      const { gameId, win, descriptor } = req.body ?? {};
+      const { gameId, win, descriptor, score, seconds } = req.body ?? {};
       const game = Game.findById(Number(gameId));
       if (!game) return res.status(400).json({ success: false, msg: 'Game is required' });
 
       // Stats are always recorded against the logged-in user.
-      const stat = Stat.record(req.user.id, game.id, {
+      const { stat, records } = Stat.record(req.user.id, game.id, {
          win: win === true,
-         descriptor: DESCRIPTORS.has(descriptor) ? descriptor : 'Games'
+         descriptor: DESCRIPTORS.has(descriptor) ? descriptor : 'Games',
+         score: wholeNumber(score, 0),
+         seconds: wholeNumber(seconds, 1)
       });
-      res.status(201).json({ success: true, stat });
+      res.status(201).json({ success: true, stat, records });
    },
 
    list: (req, res) => {
