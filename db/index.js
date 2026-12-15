@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const DEFAULT_GAMES = ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire'];
+export const DEFAULT_GAMES = ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire', '2 Player Cribbage'];
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 

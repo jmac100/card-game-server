@@ -55,7 +55,7 @@ test('games are seeded and read-only', async () => {
    const { status, body } = await call('GET', '/games');
    assert.equal(status, 200);
    games = Object.fromEntries(body.games.map(g => [g.name, g.id]));
-   assert.deepEqual(Object.keys(games), ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire']);
+   assert.deepEqual(Object.keys(games), ['War', 'Blackjack', 'Poker', 'Cribbage', 'Solitaire', '2 Player Cribbage']);
    assert.equal((await call('POST', '/games', { name: 'Hearts' })).status, 404);
 });
 
